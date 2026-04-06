@@ -1,0 +1,193 @@
+-- Blox Fruits UPGRADED Auto Farm Script (Noah's Version 2026)
+-- ✅ Hover ABOVE the NPC/enemy + Kill Aura + Auto Quest + Auto Aura + Auto Roll + Auto Sea Switch
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+
+getgenv().AutoFarm = true
+getgenv().KillAura = true
+getgenv().AutoQuest = true
+getgenv().AutoAura = true
+getgenv().AutoRoll = true
+getgenv().AutoSwitchSea = true
+
+local HOVER_HEIGHT = 25      -- How high it hovers ABOVE the enemy (perfect for you)
+local KILL_AURA_RANGE = 50
+local FLY_SPEED = 120
+
+-- Hover setup (BodyVelocity + Gyro for smooth hover above target)
+local bv = Instance.new("BodyVelocity")
+bv.Name = "NoahAutoFarmHover"
+bv.MaxForce = Vector3.new(400000, 400000, 400000)
+bv.Velocity = Vector3.new(0, 0, 0)
+
+local bg = Instance.new("BodyGyro")
+bg.Name = "NoahAutoFarmGyro"
+bg.MaxTorque = Vector3.new(400000, 400000, 400000)
+bg.P = 10000
+
+local currentTarget = nil
+
+local function startHover()
+    if not character:FindFirstChild("HumanoidRootPart") then return end
+    local root = character.HumanoidRootPart
+    bv.Parent = root
+    bg.Parent = root
+    bg.CFrame = root.CFrame
+    
+    RunService.Heartbeat:Connect(function()
+        if not getgenv().AutoFarm or not root then return end
+        if currentTarget and currentTarget:FindFirstChild("HumanoidRootPart") then
+            local targetPos = currentTarget.HumanoidRootPart.Position
+            local hoverPos = targetPos + Vector3.new(0, HOVER_HEIGHT, 0)
+            root.CFrame = CFrame.lookAt(root.Position, targetPos) -- face the enemy
+            bv.Velocity = (hoverPos - root.Position) * FLY_SPEED
+        else
+            bv.Velocity = Vector3.new(0, 10, 0) -- gentle float if no target
+        end
+    end)
+end
+
+-- Kill Aura (attacks anything in range while hovering)
+local function doKillAura()
+    while getgenv().KillAura do
+        task.wait(0.08)
+        if not character or not character:FindFirstChild("HumanoidRootPart") then continue end
+        local rootPos = character.HumanoidRootPart.Position
+        
+        for _, enemy in ipairs(Workspace.Enemies:GetChildren()) do
+            if enemy:FindFirstChild("Humanoid") and enemy.Humanoid.Health > 0 and enemy:FindFirstChild("HumanoidRootPart") then
+                local dist = (enemy.HumanoidRootPart.Position - rootPos).Magnitude
+                if dist < KILL_AURA_RANGE then
+                    local tool = character:FindFirstChildOfClass("Tool")
+                    if tool then
+                        tool:Activate()
+                    else
+                        pcall(function() ReplicatedStorage.Remotes.CommF_:InvokeServer("BlackbeardQuest") end) -- fallback combat
+                        pcall(function() ReplicatedStorage.Remotes.CommF_:InvokeServer("Combat") end)
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- Auto Quest (takes the quest you're supposed to be on based on level)
+local function doAutoQuest()
+    while getgenv().AutoQuest do
+        task.wait(8)
+        if not character or not character:FindFirstChild("HumanoidRootPart") then continue end
+        
+        -- Check if you already have an active quest
+        local hasQuest = false
+        pcall(function()
+            if player.PlayerGui.Main.Quest.Visible and player.PlayerGui.Main.Quest.Container.QuestTitle.Text \~= "" then
+                hasQuest = true
+            end
+        end)
+        
+        if hasQuest then continue end -- already on a quest, keep farming
+        
+        local level = 1
+        pcall(function() level = player.Data.Level.Value end)
+        
+        -- Auto accept quest based on your level + sea
+        local questRemote = ReplicatedStorage.Remotes.CommF_
+        if level < 700 then
+            -- First Sea quests
+            questRemote:InvokeServer("StartQuest", "BanditQuest1", 1)
+        elseif level < 1500 then
+            -- Second Sea
+            questRemote:InvokeServer("StartQuest", "FishmanQuest", 1) -- or your current sea quest
+        else
+            -- Third Sea
+            questRemote:InvokeServer("StartQuest", "PirateMillitaryQuest1", 1)
+        end
+        
+        print("📜 Auto Quest accepted! Farming your current quest now 🌀")
+    end
+end
+
+-- Auto Aura (keeps Buso/Haki on)
+local function doAutoAura()
+    while getgenv().AutoAura do
+        task.wait(3)
+        pcall(function() ReplicatedStorage.Remotes.CommF_:InvokeServer("Buso") end)
+    end
+end
+
+-- Auto Roll (random fruit every 10s)
+local function doAutoRoll()
+    while getgenv().AutoRoll do
+        task.wait(10)
+        pcall(function()
+            ReplicatedStorage.Remotes.CommF_:InvokeServer("Candy", "Buy", 1) -- common fruit roll method
+            ReplicatedStorage.Remotes.CommF_:InvokeServer("BuyRandomFruit")
+        end)
+    end
+end
+
+-- Auto Switch Sea
+local function checkAndSwitchSea()
+    while getgenv().AutoSwitchSea do
+        task.wait(10)
+        local level = 1
+        pcall(function() level = player.Data.Level.Value end)
+        
+        if level >= 1500 then
+            character.HumanoidRootPart.CFrame = CFrame.new(-16000, 300, 8000) -- Third Sea safe spot
+        elseif level >= 700 then
+            character.HumanoidRootPart.CFrame = CFrame.new(-3000, 300, 1000) -- Second Sea
+        end
+    end
+end
+
+-- Main farm loop (finds closest enemy and sets as hover target)
+local function farmLoop()
+    while getgenv().AutoFarm do
+        task.wait(0.2)
+        if not character or not character:FindFirstChild("HumanoidRootPart") then continue end
+        
+        local rootPos = character.HumanoidRootPart.Position
+        local closest = nil
+        local shortest = math.huge
+        
+        for _, enemy in ipairs(Workspace.Enemies:GetChildren()) do
+            if enemy:FindFirstChild("HumanoidRootPart") and enemy.Humanoid.Health > 0 then
+                local dist = (enemy.HumanoidRootPart.Position - rootPos).Magnitude
+                if dist < shortest and dist < 300 then
+                    shortest = dist
+                    closest = enemy
+                end
+            end
+        end
+        
+        currentTarget = closest
+    end
+end
+
+-- Start everything
+startHover()
+task.spawn(doKillAura)
+task.spawn(doAutoQuest)
+task.spawn(doAutoAura)
+task.spawn(doAutoRoll)
+task.spawn(checkAndSwitchSea)
+task.spawn(farmLoop)
+
+-- Respawn fix
+player.CharacterAdded:Connect(function(newChar)
+    character = newChar
+    task.wait(1)
+    startHover()
+    print("🌀 Respawned - Hover + Auto Quest back online!")
+end)
+
+print("✅ Noah's Blox Fruits Auto Farm READY!")
+print("✨ Now hovers RIGHT ABOVE the enemy + Auto Quest (takes your current quest automatically)")
+print("💡 Turn off any feature: getgenv().AutoQuest = false  (or KillAura, AutoAura, etc.)")
